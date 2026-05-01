@@ -1,0 +1,977 @@
+-- ============================================================================
+-- MIRACLE FAMILY - РАБОЧАЯ ВЕРСИЯ
+-- ============================================================================
+
+-- Отключаем Anti-Bypass для совместимости (он мешал работе)
+print("Загрузка Miracle Family...")
+
+-- Загружаем библиотеку WindUI
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+-- Создаём окно
+local Window = WindUI:CreateWindow({
+    AuthorImage = 90840643379863,
+    User = {
+        Enabled = true,
+        Callback = function()
+            print('Menu opened/closed')
+        end,
+        Anonymous = false
+    },
+    Title = 'Miracle Family',
+    Transparent = true,
+    Folder = 'MiracleFamily',
+    Author = 'Miracle',
+    Icon = 'leaf',
+    Size = UDim2.fromOffset(560, 360),
+})
+
+-- Настройка Open Button
+local ColorSeq = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(144, 238, 144)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 100, 0)),
+})
+
+Window:EditOpenButton({
+    StrokeThickness = 3,
+    Title = 'Miracle',
+    Color = ColorSeq,
+    Draggable = true,
+    Icon = 'leaf',
+    CornerRadius = UDim.new(1, 0),
+})
+
+-- ==================== СОЗДАНИЕ ВКЛАДОК ====================
+local CombatTab = Window:Tab({Title = 'Аимбот', Icon = 'crosshair'})
+local VisualsTab = Window:Tab({Title = 'ESP', Icon = 'eye'})
+local MovementTab = Window:Tab({Title = 'Движение', Icon = 'plane'})
+local RageTab = Window:Tab({Title = 'Rage', Icon = 'skull'})
+local BindsTab = Window:Tab({Title = 'Бинды', Icon = 'keyboard'})
+local SettingsTab = Window:Tab({Title = 'Настройки', Icon = 'settings'})
+
+-- ==================== СЕРВИСЫ ====================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+-- ==================== ПЕРЕМЕННЫЕ ====================
+-- Aimbot
+local AimbotEnabled = false
+local SilentAimEnabled = false
+local TriggerbotEnabled = false
+local AimModeSelection = "Head"
+local FOV = 140
+local Smoothness = 0.12
+local Prediction = 0.13
+local HumanizeAim = true
+local MaxDeviation = 2
+local TeamCheck = "FFA"
+local AimType = "OnTarget"
+
+-- No Recoil
+local NoRecoilEnabled = false
+local NoSpreadEnabled = false
+
+-- ESP
+local ESPEnabled = false
+local BoxESP = true
+local NameESP = true
+local DistanceESP = true
+local HealthBar = true
+local Tracers = false
+local EnemyColor = Color3.fromRGB(255, 50, 50)
+local FriendColor = Color3.fromRGB(50, 255, 50)
+local RainbowMode = false
+local BoxThickness = 2
+local BoxScale = 1.15
+
+-- Movement
+local FlyEnabled = false
+local FlySpeed = 130
+local NoclipEnabled = false
+local InfJumpEnabled = false
+local SpeedEnabled = false
+local SpeedValue = 80
+local SpinbotEnabled = false
+local SpinSpeed = 50
+local SpinMode = "Spin"
+
+-- Бинды
+local BindsKeys = {
+    ToggleMenu = "Insert",
+    ToggleAimbot = "",
+    ToggleSilentAim = "",
+    ToggleTriggerbot = "",
+    ToggleESP = "",
+    ToggleFly = "",
+    ToggleNoclip = "",
+    ToggleSpeed = "",
+    ToggleSpinbot = "",
+    TeleportToEnemy = "",
+    ToggleNoRecoil = "",
+}
+
+-- Объекты
+local FOVCircle = nil
+local lv = nil
+local ao = nil
+local ESPObjects = {}
+local lastClickTime = 0
+local MenuVisible = true
+local currentTarget = nil
+local lastRandomPart = "Head"
+
+-- ==================== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ====================
+local function getCharacter()
+    return LocalPlayer.Character
+end
+
+local function getHumanoid()
+    local char = getCharacter()
+    return char and char:FindFirstChild("Humanoid")
+end
+
+local function getRoot()
+    local char = getCharacter()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function Notify(title, content)
+    pcall(function()
+        WindUI:Notify({
+            Title = title,
+            Content = content,
+            Duration = 2,
+        })
+    end)
+end
+
+local function GetKeyName(input)
+    if input.KeyCode ~= Enum.KeyCode.Unknown then
+        return input.KeyCode.Name
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+        return "MouseButton1"
+    elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+        return "MouseButton2"
+    elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
+        return "MouseButton3"
+    end
+    return nil
+end
+
+-- ==================== ФУНКЦИИ NO RECOIL ====================
+local function SetupNoRecoil()
+    local success, mt = pcall(getrawmetatable, game)
+    if not success then return end
+    
+    local oldNamecall = mt.__namecall
+    setreadonly(mt, false)
+    
+    mt.__namecall = function(self, ...)
+        local method = getnamecallmethod()
+        
+        if NoRecoilEnabled and tostring(self):find("Tool") then
+            if method == "Fire" or method == "FireServer" then
+                return oldNamecall(self, ...)
+            end
+        end
+        
+        return oldNamecall(self, ...)
+    end
+    
+    setreadonly(mt, true)
+end
+
+local function ApplyNoRecoilToTool(tool)
+    if not tool then return end
+    
+    local recoilScripts = {
+        tool:FindFirstChild("Recoil"),
+        tool:FindFirstChild("CameraRecoil"),
+        tool:FindFirstChild("WeaponRecoil"),
+        tool:FindFirstChild("GunRecoil")
+    }
+    
+    for _, script in pairs(recoilScripts) do
+        if script and (script:IsA("Script") or script:IsA("LocalScript")) then
+            script.Disabled = NoRecoilEnabled
+        end
+    end
+    
+    if NoSpreadEnabled and tool:FindFirstChild("Spread") then
+        local spread = tool.Spread
+        if spread:IsA("NumberValue") then
+            spread.Value = 0
+        end
+    end
+end
+
+local function MonitorWeapon()
+    local character = getCharacter()
+    if not character then return end
+    
+    local tool = character:FindFirstChildOfClass("Tool")
+    if tool then
+        ApplyNoRecoilToTool(tool)
+    end
+end
+
+-- ==================== ФУНКЦИИ АИМБОТА ====================
+local function IsEnemy(player)
+    if not player or player == LocalPlayer then return false end
+    if TeamCheck == "FFA" then return true end
+    if TeamCheck == "Team-Based" then
+        if LocalPlayer.Team and player.Team then
+            return player.Team ~= LocalPlayer.Team
+        end
+        return true
+    end
+    return false
+end
+
+local function GetRandomAimPart(character)
+    local parts = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}
+    
+    local weights = {
+        Head = 25,
+        HumanoidRootPart = 35,
+        UpperTorso = 25,
+        LowerTorso = 15
+    }
+    
+    local availableParts = {}
+    for _, partName in ipairs(parts) do
+        if character:FindFirstChild(partName) then
+            for i = 1, weights[partName] or 10 do
+                table.insert(availableParts, partName)
+            end
+        end
+    end
+    
+    if #availableParts > 0 then
+        local randomPart = availableParts[math.random(1, #availableParts)]
+        lastRandomPart = randomPart
+        return character:FindFirstChild(randomPart)
+    end
+    
+    return character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")
+end
+
+local function GetTargetAimPart(character)
+    if AimModeSelection == "Head" then
+        return character:FindFirstChild("Head")
+    elseif AimModeSelection == "Body" then
+        return character:FindFirstChild("HumanoidRootPart")
+    elseif AimModeSelection == "Random" then
+        return GetRandomAimPart(character)
+    end
+    return character:FindFirstChild("Head")
+end
+
+local function GetPredictedPosition(part)
+    if Prediction <= 0 or not part then return part and part.Position or Vector3.new() end
+    return part.Position + (part.Velocity * Prediction)
+end
+
+local function GetClosestEnemy()
+    if not Camera then return nil end
+    
+    local closest = nil
+    local shortest = FOV
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if IsEnemy(player) and player.Character then
+            local humanoid = player.Character:FindFirstChild("Humanoid")
+            if humanoid and humanoid.Health > 0 then
+                local targetPart = GetTargetAimPart(player.Character)
+                if targetPart then
+                    local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+                    if onScreen then
+                        local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                        if dist < shortest then
+                            shortest = dist
+                            closest = {
+                                Player = player,
+                                Part = targetPart,
+                                Position = GetPredictedPosition(targetPart),
+                                ScreenPos = Vector2.new(screenPos.X, screenPos.Y),
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local function DoAimbot()
+    if not AimbotEnabled or not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+        return
+    end
+    
+    local target = GetClosestEnemy()
+    if not target or not target.ScreenPos then return end
+    
+    currentTarget = target
+    
+    local mousePos = Vector2.new(Mouse.X, Mouse.Y)
+    local targetPos = target.ScreenPos
+    
+    local deltaX = targetPos.X - mousePos.X
+    local deltaY = targetPos.Y - mousePos.Y
+    
+    if math.abs(deltaX) < 0.5 and math.abs(deltaY) < 0.5 then
+        return
+    end
+    
+    if AimType == "OnTarget" then
+        deltaX = deltaX * Smoothness
+        deltaY = deltaY * Smoothness
+    end
+    
+    if HumanizeAim then
+        deltaX = deltaX * (0.9 + math.random() * 0.2)
+        deltaY = deltaY * (0.9 + math.random() * 0.2)
+    end
+    
+    local maxDelta = MaxDeviation * 3
+    deltaX = math.clamp(deltaX, -maxDelta, maxDelta)
+    deltaY = math.clamp(deltaY, -maxDelta, maxDelta)
+    
+    if AimType == "Absolute" then
+        mousemoveabs(targetPos.X, targetPos.Y)
+    else
+        mousemoverel(deltaX, deltaY)
+    end
+end
+
+-- ==================== ФУНКЦИИ ESP ====================
+local function CreateESP(player)
+    if player == LocalPlayer then return end
+    
+    local esp = {
+        Box = Drawing.new("Square"),
+        Name = Drawing.new("Text"),
+        Distance = Drawing.new("Text"),
+        HealthBar = Drawing.new("Line"),
+        HealthBarBG = Drawing.new("Line"),
+        Tracer = Drawing.new("Line")
+    }
+    
+    esp.Box.Thickness = BoxThickness
+    esp.Box.Filled = false
+    esp.Box.Transparency = 0.6
+    esp.Box.Visible = false
+    
+    esp.Name.Size = 12
+    esp.Name.Center = true
+    esp.Name.Outline = true
+    esp.Name.OutlineColor = Color3.fromRGB(0, 0, 0)
+    esp.Name.Visible = false
+    
+    esp.Distance.Size = 10
+    esp.Distance.Center = true
+    esp.Distance.Outline = true
+    esp.Distance.Visible = false
+    
+    esp.HealthBar.Thickness = 3
+    esp.HealthBar.Visible = false
+    esp.HealthBarBG.Thickness = 3
+    esp.HealthBarBG.Color = Color3.fromRGB(40, 40, 45)
+    esp.HealthBarBG.Visible = false
+    
+    esp.Tracer.Thickness = 1.5
+    esp.Tracer.Transparency = 0.5
+    esp.Tracer.Visible = false
+    
+    ESPObjects[player] = esp
+end
+
+local function DestroyESP(player)
+    local esp = ESPObjects[player]
+    if esp then
+        pcall(function()
+            esp.Box:Remove()
+            esp.Name:Remove()
+            esp.Distance:Remove()
+            esp.HealthBar:Remove()
+            esp.HealthBarBG:Remove()
+            esp.Tracer:Remove()
+        end)
+        ESPObjects[player] = nil
+    end
+end
+
+local function GetCharacterBounds(character)
+    local head = character:FindFirstChild("Head")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not head or not root then return nil end
+    
+    local headPos, headOnScreen = Camera:WorldToViewportPoint(head.Position)
+    local rootPos, rootOnScreen = Camera:WorldToViewportPoint(root.Position)
+    
+    if not headOnScreen or not rootOnScreen then return nil end
+    
+    local height = math.abs(headPos.Y - rootPos.Y) * 2.2 * BoxScale
+    local width = height * 0.55
+    local boxX = rootPos.X - width / 2
+    local boxY = headPos.Y - height * 0.15
+    
+    return {
+        Position = Vector2.new(boxX, boxY),
+        Size = Vector2.new(width, height)
+    }
+end
+
+-- ==================== ОБРАБОТЧИК БИНДОВ ====================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    local key = GetKeyName(input)
+    if not key then return end
+    
+    if key == BindsKeys.ToggleMenu then
+        if MenuVisible then
+            Window:Close()
+            MenuVisible = false
+        else
+            Window:Open()
+            MenuVisible = true
+        end
+        return
+    end
+    
+    if key == BindsKeys.ToggleAimbot and BindsKeys.ToggleAimbot ~= "" then
+        AimbotEnabled = not AimbotEnabled
+        Notify("Аимбот", AimbotEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleSilentAim and BindsKeys.ToggleSilentAim ~= "" then
+        SilentAimEnabled = not SilentAimEnabled
+        Notify("Тихий аим", SilentAimEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleTriggerbot and BindsKeys.ToggleTriggerbot ~= "" then
+        TriggerbotEnabled = not TriggerbotEnabled
+        Notify("Триггербот", TriggerbotEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleESP and BindsKeys.ToggleESP ~= "" then
+        ESPEnabled = not ESPEnabled
+        if ESPEnabled then
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer then
+                    CreateESP(player)
+                end
+            end
+        else
+            for player in pairs(ESPObjects) do
+                DestroyESP(player)
+            end
+        end
+        Notify("ESP", ESPEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleFly and BindsKeys.ToggleFly ~= "" then
+        FlyEnabled = not FlyEnabled
+        local root = getRoot()
+        if root then
+            if FlyEnabled then
+                if not lv then
+                    lv = Instance.new("LinearVelocity")
+                    lv.Attachment0 = Instance.new("Attachment", root)
+                    lv.MaxForce = math.huge
+                    lv.Parent = root
+                end
+                if not ao then
+                    ao = Instance.new("AlignOrientation")
+                    ao.Attachment0 = lv.Attachment0
+                    ao.MaxTorque = math.huge
+                    ao.Responsiveness = 50
+                    ao.Parent = root
+                end
+            else
+                if lv then lv:Destroy() lv = nil end
+                if ao then ao:Destroy() ao = nil end
+            end
+        end
+        Notify("Режим полёта", FlyEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleNoclip and BindsKeys.ToggleNoclip ~= "" then
+        NoclipEnabled = not NoclipEnabled
+        Notify("Noclip", NoclipEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.ToggleSpeed and BindsKeys.ToggleSpeed ~= "" then
+        SpeedEnabled = not SpeedEnabled
+        Notify("Ускорение", SpeedEnabled and "✅ Включено" or "❌ Выключено")
+        return
+    end
+    
+    if key == BindsKeys.ToggleSpinbot and BindsKeys.ToggleSpinbot ~= "" then
+        SpinbotEnabled = not SpinbotEnabled
+        Notify("Спинбот", SpinbotEnabled and "✅ Включен" or "❌ Выключен")
+        return
+    end
+    
+    if key == BindsKeys.TeleportToEnemy and BindsKeys.TeleportToEnemy ~= "" then
+        local target = GetClosestEnemy()
+        local root = getRoot()
+        if target and target.Part and root then
+            root.CFrame = target.Part.CFrame + Vector3.new(0, 5, 0)
+            Notify("Телепорт", "✅ Телепортирован к врагу")
+        else
+            Notify("Телепорт", "❌ Враг не найден")
+        end
+        return
+    end
+    
+    if key == BindsKeys.ToggleNoRecoil and BindsKeys.ToggleNoRecoil ~= "" then
+        NoRecoilEnabled = not NoRecoilEnabled
+        if NoRecoilEnabled then
+            SetupNoRecoil()
+            Notify("No Recoil", "✅ Отдача отключена")
+        else
+            Notify("No Recoil", "❌ Отдача включена")
+        end
+        return
+    end
+end)
+
+-- Функция установки бинда
+local function SetupBind(button, bindName, defaultKey)
+    BindsKeys[bindName] = defaultKey
+    button:SetTitle(button.Title .. " (" .. (defaultKey == "" and "Не установлен" or defaultKey) .. ")")
+    
+    button.Callback = function()
+        Notify("Установка бинда", "Нажмите любую клавишу...")
+        
+        local connection
+        connection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+            if gameProcessed then return end
+            
+            local key = GetKeyName(input)
+            if key then
+                BindsKeys[bindName] = key
+                local titleText = button.Title:gsub("%s*%([^)]*%)", "")
+                button:SetTitle(titleText .. "(" .. key .. ")")
+                Notify("Бинд установлен", titleText .. " → " .. key)
+                connection:Disconnect()
+            end
+        end)
+        
+        task.wait(5)
+        if connection and connection.Connected then
+            connection:Disconnect()
+            Notify("Установка бинда", "❌ Время вышло")
+        end
+    end
+end
+
+-- ==================== UI - ВКЛАДКА АИМБОТ ====================
+CombatTab:Paragraph({Title = "🎯 Основные настройки аимбота", Desc = "Настройка Aim'а для вашего удобства"})
+CombatTab:Toggle({Title = "🔫 Включить аимбот (ПКМ)", Value = false, Callback = function(v) AimbotEnabled = v end})
+CombatTab:Toggle({Title = "🎯 Тихий аим (Silent Aim)", Value = false, Callback = function(v) SilentAimEnabled = v end})
+CombatTab:Toggle({Title = "⚡ Триггербот (Авто-стрельба)", Value = false, Callback = function(v) TriggerbotEnabled = v end})
+CombatTab:Slider({Title = "👁️ Радиус FOV", Value = {Default = 140, Min = 50, Max = 500}, Callback = function(v) FOV = v; if FOVCircle then FOVCircle.Radius = v end end})
+CombatTab:Toggle({Title = "🔘 Показать круг FOV", Value = false, Callback = function(v)
+    if v and not FOVCircle then
+        FOVCircle = Drawing.new("Circle")
+        FOVCircle.Thickness = 2
+        FOVCircle.Color = Color3.fromRGB(255, 100, 100)
+        FOVCircle.Filled = false
+        FOVCircle.Transparency = 0.4
+        FOVCircle.NumSides = 64
+        FOVCircle.Radius = FOV
+        FOVCircle.Visible = true
+    elseif not v and FOVCircle then
+        FOVCircle:Remove()
+        FOVCircle = nil
+    end
+end})
+CombatTab:Slider({Title = "🎯 Сглаживание прицела", Value = {Default = 12, Min = 1, Max = 25}, Callback = function(v) Smoothness = v / 100 end})
+CombatTab:Slider({Title = "📊 Предсказание движения", Value = {Default = 13, Min = 0, Max = 35}, Callback = function(v) Prediction = v / 100 end})
+CombatTab:Toggle({Title = "🤖 Humanize Aim", Value = true, Callback = function(v) HumanizeAim = v end})
+CombatTab:Slider({Title = "🎲 Максимальное отклонение", Value = {Default = 2, Min = 1, Max = 10}, Callback = function(v) MaxDeviation = v end})
+CombatTab:Dropdown({Title = "🎯 Режим прицеливания", Values = {"OnTarget (Плавный)", "Absolute (Мгновенный)"}, Value = "OnTarget (Плавный)", Callback = function(v) AimType = v == "OnTarget (Плавный)" and "OnTarget" or "Absolute" end})
+CombatTab:Dropdown({Title = "🎯 Режим попадания", Values = {"Head (Голова)", "Body (Корпус)", "Random (Случайно)"}, Value = "Head (Голова)", Callback = function(v)
+    if v == "Head (Голова)" then AimModeSelection = "Head"
+    elseif v == "Body (Корпус)" then AimModeSelection = "Body"
+    elseif v == "Random (Случайно)" then AimModeSelection = "Random" end
+end})
+CombatTab:Dropdown({Title = "👥 Проверка команды", Values = {"FFA (Все враги)", "Team-Based (По командам)"}, Value = "FFA (Все враги)", Callback = function(v) TeamCheck = v == "FFA (Все враги)" and "FFA" or "Team-Based" end})
+
+-- No Recoil секция
+CombatTab:Paragraph({Title = "🔫 Настройки отдачи", Desc = "Отключение отдачи и разброса оружия"})
+CombatTab:Toggle({Title = "🎯 No Recoil (Без отдачи)", Value = false, Callback = function(v) NoRecoilEnabled = v; if v then SetupNoRecoil() end end})
+CombatTab:Toggle({Title = "🎯 No Spread (Без разброса)", Value = false, Callback = function(v) NoSpreadEnabled = v end})
+
+-- ==================== UI - ВКЛАДКА ESP ====================
+VisualsTab:Toggle({Title = "👁️ Включить ESP", Value = false, Callback = function(v)
+    ESPEnabled = v
+    if v then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateESP(player) end
+        end
+    else
+        for player in pairs(ESPObjects) do DestroyESP(player) end
+    end
+end})
+VisualsTab:Toggle({Title = "📦 Box ESP", Value = true, Callback = function(v) BoxESP = v end})
+VisualsTab:Slider({Title = "📏 Толщина рамки", Value = {Default = 2, Min = 1, Max = 4}, Callback = function(v) BoxThickness = v end})
+VisualsTab:Slider({Title = "🔍 Масштаб рамки", Value = {Default = 115, Min = 100, Max = 150}, Callback = function(v) BoxScale = v / 100 end})
+VisualsTab:Toggle({Title = "🏷️ Имя игрока", Value = true, Callback = function(v) NameESP = v end})
+VisualsTab:Toggle({Title = "📏 Расстояние", Value = true, Callback = function(v) DistanceESP = v end})
+VisualsTab:Toggle({Title = "💚 Полоска здоровья", Value = true, Callback = function(v) HealthBar = v end})
+VisualsTab:Toggle({Title = "📈 Трассеры", Value = false, Callback = function(v) Tracers = v end})
+VisualsTab:Toggle({Title = "🌈 Радужный режим", Value = false, Callback = function(v) RainbowMode = v end})
+VisualsTab:Colorpicker({Title = "🎨 Цвет врага", Value = Color3.fromRGB(255, 50, 50), Callback = function(v) EnemyColor = v end})
+
+-- ==================== UI - ВКЛАДКА ДВИЖЕНИЕ ====================
+MovementTab:Toggle({Title = "✈️ Режим полёта", Value = false, Callback = function(v)
+    FlyEnabled = v
+    local root = getRoot()
+    if not root then return end
+    if v then
+        if not lv then
+            lv = Instance.new("LinearVelocity")
+            lv.Attachment0 = Instance.new("Attachment", root)
+            lv.MaxForce = math.huge
+            lv.Parent = root
+        end
+        if not ao then
+            ao = Instance.new("AlignOrientation")
+            ao.Attachment0 = lv.Attachment0
+            ao.MaxTorque = math.huge
+            ao.Responsiveness = 50
+            ao.Parent = root
+        end
+    else
+        if lv then lv:Destroy() lv = nil end
+        if ao then ao:Destroy() ao = nil end
+    end
+end})
+MovementTab:Slider({Title = "💨 Скорость полёта", Value = {Default = 130, Min = 50, Max = 600}, Callback = function(v) FlySpeed = v end})
+MovementTab:Toggle({Title = "🧱 Noclip", Value = false, Callback = function(v) NoclipEnabled = v end})
+MovementTab:Toggle({Title = "🦘 Бесконечный прыжок", Value = false, Callback = function(v) InfJumpEnabled = v end})
+MovementTab:Toggle({Title = "🏃 Ускорение", Value = false, Callback = function(v) SpeedEnabled = v end})
+MovementTab:Slider({Title = "⚡ Скорость ходьбы", Value = {Default = 80, Min = 16, Max = 300}, Callback = function(v) SpeedValue = v end})
+
+-- ==================== UI - ВКЛАДКА RAGE ====================
+RageTab:Toggle({Title = "🌀 Спинбот", Value = false, Callback = function(v) SpinbotEnabled = v end})
+RageTab:Slider({Title = "⚙️ Скорость вращения", Value = {Default = 50, Min = 1, Max = 100}, Callback = function(v) SpinSpeed = v end})
+RageTab:Dropdown({Title = "🔄 Режим вращения", Values = {"Spin (Вращение)", "Jitter (Дрожание)"}, Value = "Spin (Вращение)", Callback = function(v) SpinMode = v == "Spin (Вращение)" and "Spin" or "Jitter" end})
+RageTab:Button({Title = "🎯 Телепорт к врагу", Callback = function()
+    local target = GetClosestEnemy()
+    local root = getRoot()
+    if target and target.Part and root then
+        root.CFrame = target.Part.CFrame + Vector3.new(0, 5, 0)
+        Notify("Телепорт", "✅ Телепортирован к врагу")
+    else
+        Notify("Телепорт", "❌ Враг не найден")
+    end
+end})
+
+-- ==================== UI - ВКЛАДКА БИНДЫ ====================
+BindsTab:Paragraph({Title = "⌨️ Настройка биндов", Desc = "Нажмите на кнопку, затем на нужную клавишу"})
+
+local btn1 = BindsTab:Button({Title = "Открыть/закрыть меню (Insert)"})
+local btn2 = BindsTab:Button({Title = "Вкл/Выкл Аимбот (Не установлен)"})
+local btn3 = BindsTab:Button({Title = "Вкл/Выкл Тихий аим (Не установлен)"})
+local btn4 = BindsTab:Button({Title = "Вкл/Выкл Триггербот (Не установлен)"})
+local btn5 = BindsTab:Button({Title = "Вкл/Выкл ESP (Не установлен)"})
+local btn6 = BindsTab:Button({Title = "Вкл/Выкл Полёт (Не установлен)"})
+local btn7 = BindsTab:Button({Title = "Вкл/Выкл Noclip (Не установлен)"})
+local btn8 = BindsTab:Button({Title = "Вкл/Выкл Ускорение (Не установлен)"})
+local btn9 = BindsTab:Button({Title = "Вкл/Выкл Спинбот (Не установлен)"})
+local btn10 = BindsTab:Button({Title = "Телепорт к врагу (Не установлен)"})
+local btn11 = BindsTab:Button({Title = "Вкл/Выкл No Recoil (Не установлен)"})
+
+SetupBind(btn1, "ToggleMenu", "Insert")
+SetupBind(btn2, "ToggleAimbot", "")
+SetupBind(btn3, "ToggleSilentAim", "")
+SetupBind(btn4, "ToggleTriggerbot", "")
+SetupBind(btn5, "ToggleESP", "")
+SetupBind(btn6, "ToggleFly", "")
+SetupBind(btn7, "ToggleNoclip", "")
+SetupBind(btn8, "ToggleSpeed", "")
+SetupBind(btn9, "ToggleSpinbot", "")
+SetupBind(btn10, "TeleportToEnemy", "")
+SetupBind(btn11, "ToggleNoRecoil", "")
+
+BindsTab:Paragraph({Title = "📌 Как пользоваться", Desc = "1. Нажмите на кнопку бинда\n2. Нажмите нужную клавишу\n3. Бинд сохранится\n\n• Меню по умолчанию: Insert\n• Аимбот: Зажать ПКМ"})
+
+-- ==================== UI - ВКЛАДКА НАСТРОЙКИ ====================
+SettingsTab:Button({Title = "🔴 Уничтожить GUI", Callback = function()
+    if FOVCircle then FOVCircle:Remove() end
+    if lv then lv:Destroy() end
+    if ao then ao:Destroy() end
+    for player in pairs(ESPObjects) do DestroyESP(player) end
+    if Window and Window.Destroy then Window:Destroy() end
+end})
+SettingsTab:Paragraph({Title = "🎮 Управление", Desc = "• Insert - открыть/закрыть меню\n• ПКМ - аимбот (если включён)\n• WASD + Пробел/Ctrl - полёт\n• Настраиваемые бинды - во вкладке 'Бинды'"})
+
+-- ==================== ГЛАВНЫЕ ЦИКЛЫ ====================
+-- Инициализация ESP
+task.wait(0.5)
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        CreateESP(player)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer and ESPEnabled then
+        CreateESP(player)
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    DestroyESP(player)
+end)
+
+-- Мониторинг оружия для No Recoil
+RunService.RenderStepped:Connect(function()
+    if NoRecoilEnabled or NoSpreadEnabled then
+        MonitorWeapon()
+    end
+end)
+
+-- Основной цикл
+RunService.RenderStepped:Connect(function()
+    -- Полёт
+    if FlyEnabled and lv and Camera then
+        local dir = Vector3.new()
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0, 1, 0) end
+        if dir.Magnitude > 0 then dir = dir.Unit end
+        lv.VectorVelocity = dir * FlySpeed
+    end
+    
+    -- Noclip
+    if NoclipEnabled then
+        local char = getCharacter()
+        if char then
+            for _, part in pairs(char:GetDescendants()) do
+                if part:IsA("BasePart") and part.CanCollide then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
+    
+    -- Ускорение
+    if SpeedEnabled then
+        local humanoid = getHumanoid()
+        if humanoid then
+            humanoid.WalkSpeed = SpeedValue
+        end
+    else
+        local humanoid = getHumanoid()
+        if humanoid and humanoid.WalkSpeed ~= 16 then
+            humanoid.WalkSpeed = 16
+        end
+    end
+    
+    -- Спинбот
+    if SpinbotEnabled then
+        local root = getRoot()
+        if root then
+            local speed = SpinSpeed * 2
+            if SpinMode == "Spin" then
+                root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(speed), 0)
+            elseif SpinMode == "Jitter" then
+                root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(math.random(-speed, speed)), 0)
+            end
+        end
+    end
+    
+    -- Круг FOV
+    if FOVCircle and Camera then
+        FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+        FOVCircle.Visible = AimbotEnabled
+    end
+    
+    -- Аимбот
+    DoAimbot()
+end)
+
+-- Бесконечный прыжок
+UserInputService.JumpRequest:Connect(function()
+    if InfJumpEnabled then
+        local humanoid = getHumanoid()
+        if humanoid and humanoid:GetState() ~= Enum.HumanoidStateType.Jumping then
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+-- Триггербот
+RunService.RenderStepped:Connect(function()
+    if TriggerbotEnabled then
+        local now = tick()
+        if now - lastClickTime > 0.1 then
+            local target = GetClosestEnemy()
+            if target and target.Part then
+                local mousePos = Vector2.new(Mouse.X, Mouse.Y)
+                local distance = (target.ScreenPos - mousePos).Magnitude
+                
+                if distance < 50 then
+                    Mouse.Button1Down:Fire()
+                    task.wait(0.05)
+                    Mouse.Button1Up:Fire()
+                    lastClickTime = now
+                end
+            end
+        end
+    end
+end)
+
+-- Обновление ESP
+RunService.RenderStepped:Connect(function()
+    if not ESPEnabled or not Camera then return end
+    
+    local rainbowColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+    
+    for player, esp in pairs(ESPObjects) do
+        if not player or not player.Parent then
+            DestroyESP(player)
+            continue
+        end
+        
+        if not player.Character or not player.Character.Parent then
+            esp.Box.Visible = false
+            esp.Name.Visible = false
+            esp.Distance.Visible = false
+            esp.HealthBar.Visible = false
+            esp.HealthBarBG.Visible = false
+            esp.Tracer.Visible = false
+            continue
+        end
+        
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        local root = player.Character:FindFirstChild("HumanoidRootPart")
+        
+        if not humanoid or not root or humanoid.Health <= 0 then
+            esp.Box.Visible = false
+            esp.Name.Visible = false
+            esp.Distance.Visible = false
+            esp.HealthBar.Visible = false
+            esp.HealthBarBG.Visible = false
+            esp.Tracer.Visible = false
+            continue
+        end
+        
+        local isEnemy = IsEnemy(player)
+        local color = isEnemy and EnemyColor or FriendColor
+        if RainbowMode then color = rainbowColor end
+        
+        local bounds = GetCharacterBounds(player.Character)
+        
+        if bounds then
+            local rootPos = Camera:WorldToViewportPoint(root.Position)
+            
+            if BoxESP then
+                esp.Box.Visible = true
+                esp.Box.Position = bounds.Position
+                esp.Box.Size = bounds.Size
+                esp.Box.Color = color
+                esp.Box.Thickness = BoxThickness
+            else
+                esp.Box.Visible = false
+            end
+            
+            if NameESP then
+                esp.Name.Visible = true
+                esp.Name.Position = Vector2.new(bounds.Position.X + bounds.Size.X / 2, bounds.Position.Y - 15)
+                esp.Name.Text = player.Name
+                esp.Name.Color = color
+            else
+                esp.Name.Visible = false
+            end
+            
+            if DistanceESP then
+                local dist = (Camera.CFrame.Position - root.Position).Magnitude
+                esp.Distance.Visible = true
+                esp.Distance.Position = Vector2.new(bounds.Position.X + bounds.Size.X / 2, bounds.Position.Y + bounds.Size.Y + 8)
+                esp.Distance.Text = math.floor(dist) .. "m"
+                esp.Distance.Color = color
+            else
+                esp.Distance.Visible = false
+            end
+            
+            if HealthBar then
+                local hpPercent = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+                local barHeight = bounds.Size.Y
+                local barX = bounds.Position.X - 7
+                
+                esp.HealthBarBG.Visible = true
+                esp.HealthBarBG.From = Vector2.new(barX, bounds.Position.Y)
+                esp.HealthBarBG.To = Vector2.new(barX, bounds.Position.Y + barHeight)
+                
+                esp.HealthBar.Visible = true
+                esp.HealthBar.From = Vector2.new(barX, bounds.Position.Y + barHeight * (1 - hpPercent))
+                esp.HealthBar.To = Vector2.new(barX, bounds.Position.Y + barHeight)
+                esp.HealthBar.Color = Color3.fromRGB(255 * (1 - hpPercent), 255 * hpPercent, 0)
+            else
+                esp.HealthBar.Visible = false
+                esp.HealthBarBG.Visible = false
+            end
+            
+            if Tracers and rootPos.Z > 0 then
+                local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                esp.Tracer.Visible = true
+                esp.Tracer.From = center
+                esp.Tracer.To = Vector2.new(rootPos.X, rootPos.Y)
+                esp.Tracer.Color = color
+            else
+                esp.Tracer.Visible = false
+            end
+        else
+            esp.Box.Visible = false
+            esp.Name.Visible = false
+            esp.Distance.Visible = false
+            esp.HealthBar.Visible = false
+            esp.HealthBarBG.Visible = false
+            esp.Tracer.Visible = false
+        end
+    end
+end)
+
+-- Тихий аим через хук
+pcall(function()
+    local mt = getrawmetatable(game)
+    local oldIndex = mt.__index
+    setreadonly(mt, false)
+    mt.__index = function(obj, prop)
+        if obj == Mouse and prop == "Hit" and SilentAimEnabled then
+            local target = GetClosestEnemy()
+            if target and target.Part then
+                return CFrame.new(target.Part.Position)
+            end
+        end
+        return oldIndex(obj, prop)
+    end
+    setreadonly(mt, true)
+end)
+
+print("✓ Скрипт Miracle Family успешно загружен!")
+print("✓ Insert - открыть/закрыть меню")
+print("✓ Зажмите ПКМ для аимбота")
+print("✓ Доступные режимы попадания: Head, Body, Random")
